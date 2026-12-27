@@ -7,7 +7,7 @@
 
 int statx(int dirfd, const char *restrict path, int flags, unsigned mask, struct statx *restrict stx)
 {
-	int ret = __syscall(SYS_statx, dirfd, path, flags, mask, stx);
+	int ret = __syscall_SYS_statx(dirfd, path, flags, mask, stx);
 
 #ifndef SYS_fstatat
 	return __syscall_ret(ret);
