@@ -412,6 +412,14 @@ WALI_SYSCALL_DEF (memfd_secret, );
 WALI_SYSCALL_DEF (process_mrelease, );
 WALI_SYSCALL_DEF (futex_waitv, );
 WALI_SYSCALL_DEF (set_mempolicy_home_node, );
+WALI_SYSCALL_DEF (fchmodat2, int,char*,int,int);
+WALI_SYSCALL_DEF (statmount, void*,void*,unsigned int,unsigned int);
+WALI_SYSCALL_DEF (listmount, void*,void*,unsigned int,unsigned int);
+WALI_SYSCALL_DEF (setxattrat, int,char*,unsigned int,char*,void*,unsigned int);
+WALI_SYSCALL_DEF (getxattrat, int,char*,unsigned int,char*,void*,unsigned int);
+WALI_SYSCALL_DEF (listxattrat, int,char*,unsigned int,char*,unsigned int);
+WALI_SYSCALL_DEF (removexattrat, int,char*,unsigned int,char*);
+WALI_SYSCALL_DEF (open_tree_attr, int,char*,unsigned int,void*,unsigned int);
 
 
 #define __scca(X) ((long) (X))

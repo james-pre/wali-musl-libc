@@ -200,6 +200,15 @@ static long __syscall_vargs(long n, va_list ap) {
 		CASE_SYSCALL (pidfd_getfd, va_arg(ap, int),va_arg(ap, int),va_arg(ap, unsigned int));
 		CASE_SYSCALL (epoll_pwait2, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, int),va_arg(ap, void*),va_arg(ap, void*),va_arg(ap, unsigned int));
 		CASE_SYSCALL (mount_setattr, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, void*),va_arg(ap, unsigned int));
+		CASE_SYSCALL (fchmodat2, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, int),va_arg(ap, int));
+		CASE_SYSCALL (statmount, va_arg(ap, void*),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, unsigned int));
+		CASE_SYSCALL (listmount, va_arg(ap, void*),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, unsigned int));
+		CASE_SYSCALL (setxattrat, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, void*),va_arg(ap, void*),va_arg(ap, unsigned int));
+		CASE_SYSCALL (getxattrat, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, void*),va_arg(ap, void*),va_arg(ap, unsigned int));
+		CASE_SYSCALL (listxattrat, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, void*),va_arg(ap, unsigned int));
+		CASE_SYSCALL (removexattrat, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, void*));
+		CASE_SYSCALL (open_tree_attr, va_arg(ap, int),va_arg(ap, void*),va_arg(ap, unsigned int),va_arg(ap, void*),va_arg(ap, unsigned int));
+		CASE_SYSCALL (quotactl_fd, va_arg(ap, unsigned int),va_arg(ap, unsigned int),va_arg(ap, int),va_arg(ap, void*));
     default: {
       return -ENOSYS;
     }
