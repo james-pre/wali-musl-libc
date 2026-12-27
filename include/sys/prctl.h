@@ -179,6 +179,12 @@ struct prctl_mm_map {
 
 int prctl (int, ...);
 
+#ifdef __wasm__
+/* Variable arguments are passed in memory, so they need to have the type that prctl() reads */
+#define __prctl(op, a, b, c, d, ...) (prctl)(op, (unsigned long)(a), (unsigned long)(b), (unsigned long)(c), (unsigned long)(d))
+#define prctl(...) __prctl(__VA_ARGS__, 0, 0, 0, 0, 0)
+#endif
+
 #ifdef __cplusplus
 }
 #endif
