@@ -57,6 +57,7 @@ static long __syscall_vargs(long n, va_list ap) {
 		CASE_SYSCALL (setsockopt, va_arg(ap, int),va_arg(ap, int),va_arg(ap, int),va_arg(ap, void*),va_arg(ap, unsigned int));
 		CASE_SYSCALL (getsockopt, va_arg(ap, int),va_arg(ap, int),va_arg(ap, int),va_arg(ap, void*),va_arg(ap, void*));
 		CASE_SYSCALL (fork, );
+		CASE_SYSCALL (clone, va_arg(ap, unsigned int),va_arg(ap, void*),va_arg(ap, int*),va_arg(ap, int*),va_arg(ap, void*));
 		CASE_SYSCALL (execve, va_arg(ap, void*),va_arg(ap, void*),va_arg(ap, void*));
 		CASE_SYSCALL (exit, va_arg(ap, int));
 		CASE_SYSCALL (wait4, va_arg(ap, int),va_arg(ap, int*),va_arg(ap, int),va_arg(ap, void*));
@@ -258,6 +259,7 @@ static long __syscall_var(long n, long a1, long a2, long a3, long a4, long a5, l
 		CASE_SYSCALL (setsockopt, (int)a1,(int)a2,(int)a3,(void*)a4,(unsigned int)a5);
 		CASE_SYSCALL (getsockopt, (int)a1,(int)a2,(int)a3,(void*)a4,(void*)a5);
 		CASE_SYSCALL (fork, );
+		CASE_SYSCALL (clone, (unsigned int)a1,(void*)a2,(int*)a3,(int*)a4,(void*)a5);
 		CASE_SYSCALL (execve, (char*)a1,(void*)a2,(void*)a3);
 		CASE_SYSCALL (exit, (int)a1);
 		CASE_SYSCALL (wait4, (int)a1,(int*)a2,(int)a3,(void*)a4);
