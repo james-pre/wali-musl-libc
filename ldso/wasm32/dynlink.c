@@ -544,6 +544,13 @@ static size_t type_length(const unsigned char *type)
 	return r.at - type;
 }
 
+static int has_type(struct dso *p, struct symbol *symbol, const unsigned char *type)
+{
+	const unsigned char *actual = type_of(p, symbol);
+	size_t length = type_length(type);
+	return type_length(actual) == length && !memcmp(actual, type, length);
+}
+
 static void put_to_i64(struct buffer *b, int type)
 {
 	if (type == T_F32) put_byte(b, 0xbc);
@@ -612,7 +619,8 @@ static int grow_table(size_t end)
 }
 
 /* Calls to functions of modules that can't be instantiated yet go through the
- * table. A slot of 0 is for functions that don't exist. */
+ * table, like ones with another type when that is the same for everything in
+ * the table. A slot of 0 is for functions that don't exist. */
 static int make_plt(struct dso *p, const unsigned *imports, const unsigned *slots, size_t count)
 {
 	struct buffer module = {0}, part = {0}, code = {0};
@@ -1030,7 +1038,13 @@ static int resolve(struct plan *plans, size_t index)
 			continue;
 		} else if (import->kind == KIND_FUNCTION) {
 			symbol = find(p, import->name, KIND_FUNCTION, &owner);
-			if (symbol && is_ready(owner, plans, index)) {
+			int is_same = symbol && has_type(owner, symbol, p->types[import->type]);
+			if (symbol && !is_same && !uniform_params) {
+				error("Error relocating %s: %.*s: declared with another type than in %s",
+					p->name, (int)import->name.length, import->name.data, owner->name);
+				continue;
+			}
+			if (is_same && is_ready(owner, plans, index)) {
 				*value = (struct import_value){ FROM_INSTANCE, symbol - owner->symbols, 0 };
 				continue;
 			}
