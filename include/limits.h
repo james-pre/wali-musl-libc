@@ -50,7 +50,9 @@
 #define IOV_MAX 1024
 #define SYMLOOP_MAX 40
 #define WORD_BIT 32
+#ifndef SSIZE_MAX
 #define SSIZE_MAX LONG_MAX
+#endif
 #define TZNAME_MAX 6
 #define TTY_NAME_MAX 32
 #define HOST_NAME_MAX 255
