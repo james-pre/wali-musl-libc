@@ -21,7 +21,7 @@ syslibdir = /lib
 #EXCLUDE_SRC_DIRS =
 
 MALLOC_DIR = mallocng
-SRC_DIRS = $(addprefix $(srcdir)/, $(filter-out $(addprefix src/, $(EXCLUDE_SRC_DIRS)), $(wildcard src/*)) src/malloc/$(MALLOC_DIR) crt) #ldso $(COMPAT_SRC_DIRS))
+SRC_DIRS = $(addprefix $(srcdir)/, $(filter-out $(addprefix src/, $(EXCLUDE_SRC_DIRS)), $(wildcard src/*)) src/malloc/$(MALLOC_DIR) crt ldso)
 BASE_GLOBS = $(addsuffix /*.c,$(SRC_DIRS))
 ARCH_GLOBS = $(addsuffix /$(ARCH)/*.[csS],$(SRC_DIRS))
 BASE_SRCS = $(sort $(wildcard $(BASE_GLOBS)))
@@ -36,13 +36,16 @@ LDSO_OBJS = $(filter obj/ldso/%,$(ALL_OBJS:%.o=%.lo))
 CRT_OBJS = $(filter obj/crt/%,$(ALL_OBJS))
 
 AOBJS = $(LIBC_OBJS)
-LOBJS = $(LIBC_OBJS:.o=.lo)
+# This is a part of programs, since it calls main()
+LOBJS = $(filter-out obj/src/startup/__main_void.lo,$(LIBC_OBJS:.o=.lo))
 GENH = obj/include/bits/alltypes.h obj/include/bits/syscall.h
 GENH_INT = obj/src/internal/version.h
 IMPH = $(addprefix $(srcdir)/, src/internal/stdio_impl.h src/internal/pthread_impl.h src/internal/locale_impl.h src/internal/libc.h)
 
 LDFLAGS =
 LDFLAGS_AUTO =
+# Everything has to be imported from the same memory. Nothing resolves symbols for the dynamic linker itself.
+LDFLAGS_SHARED = -Wl,--no-entry,--shared-memory,--import-memory,--max-memory=2147483648,--export-dynamic,-Bsymbolic,--unresolved-symbols=import-dynamic
 LIBCC = -lgcc
 CPPFLAGS =
 CFLAGS = --target=wasm32-linux-muslwali -mbulk-memory -matomics
@@ -57,6 +60,7 @@ LDFLAGS_ALL = $(LDFLAGS_AUTO) $(LDFLAGS)
 
 AR      = $(CROSS_COMPILE)ar
 RANLIB  = $(CROSS_COMPILE)ranlib
+NM      = $(CROSS_COMPILE)nm
 INSTALL = $(srcdir)/tools/install.sh
 
 ARCH_INCLUDES = $(wildcard $(srcdir)/arch/$(ARCH)/bits/*.h)
@@ -118,6 +122,10 @@ obj/crt/rcrt1.o: $(srcdir)/ldso/dlstart.c
 
 obj/crt/Scrt1.o obj/crt/rcrt1.o: CFLAGS_ALL += -fPIC
 
+obj/crt/Scrt1.o: CFLAGS_ALL += -DLDSO_PATHNAME='"$(LDSO_PATHNAME)"'
+
+obj/crt/Scrt1.o: $(srcdir)/src/startup/__main_void.c
+
 OPTIMIZE_SRCS = $(wildcard $(OPTIMIZE_GLOBS:%=$(srcdir)/src/%))
 $(OPTIMIZE_SRCS:$(srcdir)/%.c=obj/%.o) $(OPTIMIZE_SRCS:$(srcdir)/%.c=obj/%.lo): CFLAGS += -O3
 
@@ -132,7 +140,7 @@ $(NOSSP_OBJS) $(NOSSP_OBJS:%.o=%.lo): CFLAGS_ALL += $(CFLAGS_NOSSP)
 
 $(CRT_OBJS): CFLAGS_ALL += -DCRT
 
-$(LOBJS) $(LDSO_OBJS): CFLAGS_ALL += -fPIC
+$(LOBJS) $(LDSO_OBJS): CFLAGS_ALL += -fPIC -fvisibility=default
 
 CC_CMD = $(CC) $(CFLAGS_ALL) -c -o $@ $<
 
@@ -161,9 +169,12 @@ obj/%.lo: $(srcdir)/%.S
 obj/%.lo: $(srcdir)/%.c $(GENH) $(IMPH)
 	$(CC_CMD)
 
-lib/libc.so: $(LOBJS) $(LDSO_OBJS)
+obj/weak-exports: $(LOBJS) $(LDSO_OBJS)
+	$(NM) --defined-only $(LOBJS) $(LDSO_OBJS) | sed -n 's/^.* [WV] /-Wl,--export-if-defined=/p' | sort -u > $@
+
+lib/libc.so: $(LOBJS) $(LDSO_OBJS) obj/weak-exports
 	$(CC) $(CFLAGS_ALL) $(LDFLAGS_ALL) -nostdlib -shared \
-	-Wl,-e,_dlstart -o $@ $(LOBJS) $(LDSO_OBJS) $(LIBCC)
+	$(LDFLAGS_SHARED) @obj/weak-exports -o $@ $(LOBJS) $(LDSO_OBJS) $(LIBCC)
 
 lib/libc.a: $(AOBJS)
 	rm -f $@
