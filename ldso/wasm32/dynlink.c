@@ -32,7 +32,8 @@ enum { SEC_CUSTOM, SEC_TYPE, SEC_IMPORT, SEC_FUNCTION, SEC_TABLE, SEC_MEMORY,
 
 enum { KIND_FUNCTION, KIND_TABLE, KIND_MEMORY, KIND_GLOBAL };
 
-enum { DYLINK_MEM_INFO = 1, DYLINK_NEEDED, DYLINK_EXPORT_INFO, DYLINK_IMPORT_INFO };
+enum { DYLINK_MEM_INFO = 1, DYLINK_NEEDED, DYLINK_EXPORT_INFO, DYLINK_IMPORT_INFO,
+	DYLINK_RUNTIME_PATH };
 
 enum { SYM_WEAK = 1, SYM_TLS = 0x100 };
 
@@ -82,6 +83,8 @@ struct dso {
 	struct dso *next, *prev;
 
 	const char *shortname;
+	struct dso *needed_by;
+	char *rpath;
 	dev_t dev;
 	ino_t ino;
 
@@ -140,6 +143,30 @@ static void error(const char *fmt, ...)
 		dprintf(2, "\n");
 	}
 	va_end(ap);
+}
+
+/* Writing */
+
+static void put(struct buffer *b, const void *data, size_t length)
+{
+	if (b->length + length > b->capacity) {
+		size_t capacity = 2 * (b->length + length) + 256;
+		unsigned char *grown = realloc(b->data, capacity);
+		if (!grown) {
+			b->failed = 1;
+			return;
+		}
+		b->data = grown;
+		b->capacity = capacity;
+	}
+	memcpy(b->data + b->length, data, length);
+	b->length += length;
+}
+
+static void put_byte(struct buffer *b, int byte)
+{
+	unsigned char value = byte;
+	put(b, &value, 1);
 }
 
 /* Reading modules */
@@ -389,6 +416,47 @@ static int parse_exports(struct dso *p)
 	return -r.failed;
 }
 
+/* Where a module is, without a slash at the end */
+static struct text origin_of(struct dso *p)
+{
+	static char path[PATH_MAX];
+	const char *name = p->name;
+	if (p == head || !head) {
+		ssize_t length = readlink("/proc/self/exe", path, sizeof path - 1);
+		if (length > 0) path[length] = 0, name = path;
+	}
+	const char *slash = strrchr(name, '/');
+	if (!slash) return (struct text){ ".", 1 };
+	return (struct text){ name, slash - name };
+}
+
+/* Adds to the paths where the dependencies of a module are, which can be relative to it */
+static int add_rpath(struct dso *p, struct text value)
+{
+	static const char *const origins[] = { "$ORIGIN", "${ORIGIN}" };
+	struct buffer path = {0};
+	if (p->rpath) {
+		put(&path, p->rpath, strlen(p->rpath));
+		put_byte(&path, ':');
+	}
+	for (size_t i = 0; i < value.length;) {
+		size_t skipped = 0;
+		for (int j = 0; j < 2; j++) {
+			size_t length = strlen(origins[j]);
+			if (value.length - i >= length && !memcmp(value.data + i, origins[j], length)) skipped = length;
+		}
+		if (skipped) {
+			struct text origin = origin_of(p);
+			put(&path, origin.data, origin.length);
+			i += skipped;
+		} else put_byte(&path, value.data[i++]);
+	}
+	put_byte(&path, 0);
+	free(p->rpath);
+	p->rpath = (char *)path.data;
+	return -path.failed;
+}
+
 static int parse_info(struct dso *p)
 {
 	struct reader r = { p->info, p->info + p->info_length };
@@ -420,6 +488,10 @@ static int parse_info(struct dso *p)
 				int flags = read_u32(&part);
 				if (symbol) symbol->is_tls = !!(flags & SYM_TLS);
 			}
+			break;
+		case DYLINK_RUNTIME_PATH:
+			for (count = read_count(&part); count; count--)
+				if (add_rpath(p, read_text(&part))) return -1;
 			break;
 		case DYLINK_IMPORT_INFO:
 			for (count = read_count(&part); count; count--) {
@@ -473,28 +545,6 @@ static size_t detect_uniform_params(struct dso *p)
 }
 
 /* Generating modules */
-
-static void put(struct buffer *b, const void *data, size_t length)
-{
-	if (b->length + length > b->capacity) {
-		size_t capacity = 2 * (b->length + length) + 256;
-		unsigned char *grown = realloc(b->data, capacity);
-		if (!grown) {
-			b->failed = 1;
-			return;
-		}
-		b->data = grown;
-		b->capacity = capacity;
-	}
-	memcpy(b->data + b->length, data, length);
-	b->length += length;
-}
-
-static void put_byte(struct buffer *b, int byte)
-{
-	unsigned char value = byte;
-	put(b, &value, 1);
-}
 
 static void put_u32(struct buffer *b, unsigned value)
 {
@@ -931,6 +981,8 @@ static struct dso *load_library(struct text name, struct dso *needed_by)
 			if (p->shortname && !strcmp(p->shortname, wanted)) return p;
 		fd = -1;
 		if (env_path) fd = path_open(wanted, env_path, buf, sizeof buf);
+		for (struct dso *p = needed_by; fd == -1 && p; p = p->needed_by)
+			if (p->rpath) fd = path_open(wanted, p->rpath, buf, sizeof buf);
 		if (fd == -1) {
 			if (!sys_path) read_sys_path();
 			fd = path_open(wanted, sys_path, buf, sizeof buf);
@@ -938,7 +990,8 @@ static struct dso *load_library(struct text name, struct dso *needed_by)
 	}
 	if (fd < 0) return 0;
 
-	struct dso *p = read_module(fd, buf);
+	struct dso *last = tail, *p = read_module(fd, buf);
+	if (p && tail != last) p->needed_by = needed_by;
 	int saved = errno;
 	close(fd);
 	errno = saved;
@@ -1281,6 +1334,7 @@ static void unload_after(struct dso *last)
 		free(p->symbols);
 		free(p->hash);
 		free(p->needed);
+		free(p->rpath);
 		free(p->deps);
 		free(p->name);
 		free(p);
