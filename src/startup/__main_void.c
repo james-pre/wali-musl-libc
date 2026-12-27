@@ -1,10 +1,12 @@
 #include <stdlib.h>
+#include <string.h>
 #include <stdio.h>
 #include <unistd.h>
 #include "init_env.h"
 #include "atomic.h"
 
 extern void __wasm_init_tp(void);
+extern char *__progname, *__progname_full;
 
 // __wali_init must be run before any main or other exported functions
 //
@@ -64,5 +66,10 @@ int __main_void(void) {
     __cl_copy_argv(argv[i], i);
   }
   argv[argc] = NULL;
+  if (argc) {
+    char *slash = strrchr(argv[0], '/');
+    __progname_full = argv[0];
+    __progname = slash ? slash + 1 : argv[0];
+  }
   return __main_argc_argv(argc, argv);
 }
